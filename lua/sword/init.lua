@@ -191,20 +191,26 @@ function M.setup_which_key()
   if not ok or not wk then
     return
   end
-  local register = wk.register or (wk.add and function(t, o)
-    wk.add(t, o)
-  end)
-  if not register then
-    return
+
+  if wk.add then
+    pcall(wk.add, {
+      { "<leader>s", group = "sword" },
+      { "<leader>sw", desc = "Sword: Swap Next" },
+      { "<leader>sW", desc = "Sword: Swap Prev" },
+      { "<leader>ss", desc = "Sword: Swap Sign" },
+      { "<leader>sc", desc = "Sword: Case Cycle" },
+      { "<leader>sC", desc = "Sword: Case Cycle Back" },
+    })
+  elseif wk.register then
+    pcall(wk.register, {
+      ["<leader>s"] = { group = "sword" },
+      ["<leader>sw"] = { desc = "Sword: Swap Next" },
+      ["<leader>sW"] = { desc = "Sword: Swap Prev" },
+      ["<leader>ss"] = { desc = "Sword: Swap Sign" },
+      ["<leader>sc"] = { desc = "Sword: Case Cycle" },
+      ["<leader>sC"] = { desc = "Sword: Case Cycle Back" },
+    }, { mode = "n" })
   end
-  pcall(register, {
-    ["<leader>s"] = { group = "sword" },
-    ["<leader>sw"] = { desc = "Sword: Swap Next" },
-    ["<leader>sW"] = { desc = "Sword: Swap Prev" },
-    ["<leader>ss"] = { desc = "Sword: Swap Sign" },
-    ["<leader>sc"] = { desc = "Sword: Case Cycle" },
-    ["<leader>sC"] = { desc = "Sword: Case Cycle Back" },
-  }, { mode = "n" })
 end
 
 -- Operator stubs (called after g@ + motion)
