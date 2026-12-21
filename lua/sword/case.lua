@@ -1,7 +1,6 @@
 -- lua/sword/case.lua
 local M = {}
 
--- Polyfill for vim.tbl_indexof if not available
 if not vim.tbl_indexof then
   function vim.tbl_indexof(tbl, val)
     for i, v in ipairs(tbl) do
@@ -12,7 +11,28 @@ if not vim.tbl_indexof then
   end
 end
 
--- 🧠 Improved word splitter: handles acronyms + camel/Pascal/kebab/snake
+local preferred = {
+  lua = { "snake_case", "camelCase", "PascalCase", "SCREAM_CASE" },
+  javascript = { "camelCase", "PascalCase", "snake_case" },
+  typescript = { "camelCase", "PascalCase", "snake_case" },
+  python = { "snake_case", "SCREAM_CASE", "camelCase" },
+  rust = { "snake_case", "SCREAM_CASE", "camelCase" },
+  go = { "camelCase", "PascalCase", "snake_case" },
+  default = { "flatcase", "camelCase", "PascalCase", "snake_case", "SCREAM_CASE", "kebab-case", "COBOL-CASE" },
+}
+
+function M.set_preferences(tbl)
+  if type(tbl) ~= "table" then
+    return
+  end
+  for lang, order in pairs(tbl) do
+    if type(order) == "table" then
+      preferred[lang] = order
+    end
+  end
+end
+
+-- 🧠 Word splitter: acronyms, camel/Pascal/kebab/snake, digit transitions
 function M.split_words(word)
   local parts = {}
 
@@ -20,52 +40,64 @@ function M.split_words(word)
     for w in word:gmatch "[^_]+" do
       table.insert(parts, w:lower())
     end
-  elseif word:find "-" then
-    for w in word:gmatch "[^-]+" do
+    return parts
+  end
+
+  if word:find "-" then
+    for w in word:gmatch "[^%-]+" do
       table.insert(parts, w:lower())
     end
-  elseif word:match "^[A-Z0-9_-]+$" then
-    -- Pure uppercase/screaming case - treat as single word
-    table.insert(parts, word:lower())
-  elseif word:match "[a-z]" and word:match "[A-Z]" then
-    -- CamelCase/PascalCase with potential acronyms
-    local chunk = ""
-    for i = 1, #word do
-      local c = word:sub(i, i)
-      local nextc = word:sub(i + 1, i + 1)
-      local prevc = word:sub(i - 1, i - 1)
+    return parts
+  end
 
-      if c:match "%u" then
-        -- Uppercase letter
-        if nextc and nextc:match "%l" then
-          -- Start of new word (e.g., XMLParser -> "XML" + "Parser")
-          if #chunk > 0 then
-            table.insert(parts, chunk:lower())
-          end
+  if word:match "^[A-Z0-9]+$" then
+    table.insert(parts, word:lower())
+    return parts
+  end
+
+  local mixed = word:match "[a-z]" and word:match "[A-Z]"
+  local digit_mix = word:match "[a-zA-Z]%d" or word:match "%d[a-zA-Z]"
+
+  if mixed or digit_mix then
+    local chunk = ""
+    local function flush()
+      if #chunk > 0 then
+        table.insert(parts, chunk:lower())
+        chunk = ""
+      end
+    end
+
+    local n = #word
+    for i = 1, n do
+      local c = word:sub(i, i)
+      local prev = i > 1 and word:sub(i - 1, i - 1) or ""
+      local nextc = i < n and word:sub(i + 1, i + 1) or ""
+      local c_digit = c:match "%d" ~= nil
+      local prev_digit = prev ~= "" and prev:match "%d" ~= nil
+
+      if (c_digit and prev ~= "" and not prev_digit) or (not c_digit and prev_digit) then
+        -- digit <-> letter transition
+        flush()
+        chunk = c
+      elseif c:match "%u" then
+        if nextc ~= "" and nextc:match "%l" then
+          flush()
           chunk = c
-        elseif prevc and prevc:match "%l" then
-          -- Transition from lower to upper (e.g., myVariable)
-          if #chunk > 0 then
-            table.insert(parts, chunk:lower())
-          end
+        elseif prev ~= "" and prev:match "%l" then
+          flush()
           chunk = c
         else
-          -- Consecutive uppercase (acronym like HTTP)
           chunk = chunk .. c
         end
       else
-        -- Lowercase letter or number
         chunk = chunk .. c
       end
     end
-    if #chunk > 0 then
-      table.insert(parts, chunk:lower())
-    end
-  else
-    -- Fallback: single word
-    table.insert(parts, word:lower())
+    flush()
+    return parts
   end
 
+  table.insert(parts, word:lower())
   return parts
 end
 
@@ -105,58 +137,71 @@ function M.to_cases(parts)
   }
 end
 
--- 🕵️ Detect case style
+-- 🕵️ Detect case style (digit-aware)
 function M.detect_style(word)
-  if word:match "^%l+$" then
-    return "flatcase"
-  elseif word:match "^%l+%u" then
-    return "camelCase"
-  elseif word:match "^%u%l" and not word:find "[_%-]" then
-    return "PascalCase"
-  elseif word:match "^%l+_%l+" then
-    return "snake_case"
-  elseif word:match "^%u+_%u+" then
-    return "SCREAM_CASE"
-  elseif word:match "^%l+%-%l+" then
+  local w = word
+  if w:match "^[%l%d]+%-[%l%d%-]*$" then
     return "kebab-case"
-  elseif word:match "^%u+%-%u+" then
+  end
+  if w:match "^[%u%d]+%-[%u%d%-]*$" then
     return "COBOL-CASE"
-  else
+  end
+  if w:match "^[%l%d]+_[%l%d_]*$" then
+    return "snake_case"
+  end
+  if w:match "^[%u%d]+_[%u%d_]*$" then
+    return "SCREAM_CASE"
+  end
+  if w:match "^[%l%d]+$" then
     return "flatcase"
   end
+  if w:match "^[%u%d]+$" then
+    return "SCREAM_CASE"
+  end
+  if w:match "^%u[%w]*$" then
+    return "PascalCase"
+  end
+  if w:match "^%l[%w]*%u[%w]*$" then
+    return "camelCase"
+  end
+  return "flatcase"
 end
 
--- 🔁 Cycle case style
-function M.cycle_case(word, lang, reverse)
+-- 🔁 Cycle case style (steps-aware)
+function M.cycle_case(word, lang, reverse, steps)
+  steps = steps or 1
+  if steps < 1 then
+    steps = 1
+  end
   local direction = reverse and -1 or 1
-  local parts = M.split_words(word)
-  local all = M.to_cases(parts)
-  local style = M.detect_style(word)
+  local current = word
 
-  local preferred = {
-    lua = { "snake_case", "camelCase", "PascalCase", "SCREAM_CASE" },
-    javascript = { "camelCase", "PascalCase", "snake_case" },
-    typescript = { "camelCase", "PascalCase", "snake_case" },
-    python = { "snake_case", "SCREAM_CASE", "camelCase" },
-    rust = { "snake_case", "SCREAM_CASE", "camelCase" },
-    go = { "camelCase", "PascalCase", "snake_case" },
-    default = { "flatcase", "camelCase", "PascalCase", "snake_case", "SCREAM_CASE", "kebab-case", "COBOL-CASE" },
-  }
+  for _ = 1, steps do
+    local parts = M.split_words(current)
+    local all = M.to_cases(parts)
+    local style = M.detect_style(current)
+    local order = preferred[lang or ""] or preferred.default
+    local idx = vim.tbl_indexof(order, style) or 1
+    local len = #order
+    local advanced = false
 
-  local order = preferred[lang or ""] or preferred.default
-  local idx = vim.tbl_indexof(order, style) or 1
-  local len = #order
+    for _ = 1, len do
+      idx = ((idx - 1) + direction) % len + 1
+      local next_style = order[idx]
+      local candidate = all[next_style]
+      if candidate and candidate ~= current then
+        current = candidate
+        advanced = true
+        break
+      end
+    end
 
-  for i = 1, len do
-    idx = ((idx - 1) + direction) % len + 1
-    local next_style = order[idx]
-    local candidate = all[next_style]
-    if candidate and candidate ~= word then
-      return candidate
+    if not advanced then
+      break
     end
   end
 
-  return word
+  return current
 end
 
 return M

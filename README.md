@@ -1,60 +1,67 @@
 # sword.nvim
 
-A powerful word swapping and case cycling plugin for Neovim. Quickly toggle between related words (true/false, on/off) and cycle through different case styles (camelCase, snake_case, PascalCase, etc.) with intuitive keybindings.
+A powerful word swapping and case cycling plugin for Neovim. Quickly toggle
+between related words (`true`/`false`, `on`/`off`) and cycle through case styles
+(`camelCase`, `snake_case`, `PascalCase`, …) with intuitive keybindings.
 
-## ✨ Features
+## ✨ What's new
 
-- 🔄 **Smart Word Swapping**: Cycle through related word groups (true/false, yes/no, on/off, etc.)
-- 🎨 **Intelligent Case Cycling**: Convert between camelCase, snake_case, PascalCase, SCREAM_CASE, kebab-case, and more
-- 🔍 **Acronym-Aware**: Properly handles acronyms like `HTTPRequest` → `http_request`
-- 👁️ **Visual Mode Support**: Cycle case on selected text
-- ⚡ **Repeat Support**: Use `.` to repeat the last sword operation
-- 🎯 **Language-Aware**: Preferred case styles per language (snake_case for Python, camelCase for JavaScript, etc.)
-- ➕ **Sign Toggling**: Toggle numeric signs (-42 ↔ 42), increment/decrement operators (++ ↔ --)
-- 💾 **Persistent Storage**: Save custom swap groups that persist across sessions
-- 🎪 **Visual Feedback**: Popup notifications show what changed
+- **Count support** — `3<leader>sw` advances three positions; `3<leader>sc` skips three case styles.
+- **Fixed sign toggling** — decimals (`-3.14`), hex (`0xFF`/`0XFF`), binary (`0b1010`), octal (`0o77`), and `++`/`--` now target the occurrence under the cursor.
+- **Multi-line visual case cycling** — selection is handled row-by-row and restored with `gv`.
+- **`popup_timeout`, `default_groups`, `lang_preferences`** are now honored.
+- **No duplicate groups** on reload — `setup()` rebuilds the group list from scratch.
+- **Native `.` preserved** — dot-repeat falls back to Neovim's built-in when no sword op was just applied.
+- **New commands** — `:SwapSign`, `:SwapCPrev`, `:SwapPick`, `:SwapSaveGroups`, `:SwapLoadGroups`, `:SwapLog`.
+- **Group metadata** — groups can be `{ label = "Boolean", items = { "true", "false" } }`.
+- **Group API** — `require("sword.groups").set/add/remove/list/find`.
+- **Safe popups** — fall back to `vim.notify`; no crash in headless/tiny windows.
+- **Filetype-scoped mappings** and **which-key** integration.
 
 ## 📦 Installation
 
-### Lazy.nvim
+### vim.pack (Neovim 0.10+)
+
+```lua
+-- init.lua
+vim.pack.add {
+  { src = "https://github.com/indyleo/sword-nvim" },
+}
+require("sword").setup()
+```
+
+If you pin to a specific ref, use `{ src = ..., version = "…" }`.
+
+### lazy.nvim
 
 ```lua
 return {
   "indyleo/sword-nvim",
   lazy = false,
   config = function()
-    require('sword').setup({
-      popup_timeout = 1000,  -- Popup display duration in ms
-      mappings = true,       -- Enable default keymappings
-      custom_groups = {      -- Add your own swap groups
+    require("sword").setup {
+      popup_timeout = 1000,
+      mappings = true,
+      custom_groups = {
         { "foo", "bar", "baz" },
-        { "public", "private", "protected" },
+        { label = "Boolean", items = { "true", "false" } },
       },
-    })
+    }
   end,
 }
 ```
 
-### Packer
+### pckr.nvim
 
 ```lua
-use {
-  'indyleo/sword-nvim',
-  config = function()
-    require('sword').setup()
-  end
+require("pckr").add {
+  {
+    "indyleo/sword-nvim",
+    config = function()
+      require("sword").setup()
+    end,
+  },
 }
-```
-
-### vim-plug
-
-```vim
-Plug 'indyleo/sword-nvim'
-
-" In your init.lua or in a lua block:
-lua << EOF
-require('sword').setup()
-EOF
 ```
 
 ## ⌨️ Default Keymappings
@@ -63,32 +70,39 @@ EOF
 | ------ | ------------ | -------------------------------- |
 | Normal | `<leader>sw` | Cycle word forward (swap group)  |
 | Normal | `<leader>sW` | Cycle word backward (swap group) |
+| Normal | `<leader>ss` | Toggle sign / incrementor        |
 | Normal | `<leader>sc` | Cycle case forward               |
 | Normal | `<leader>sC` | Cycle case backward              |
-| Visual | `<leader>sc` | Cycle case forward on selection  |
-| Visual | `<leader>sC` | Cycle case backward on selection |
+| Visual | `<leader>sc` | Cycle case on selection          |
+| Visual | `<leader>sC` | Cycle case on selection (back)   |
 | Normal | `.`          | Repeat last sword operation      |
 
-**Note:** All mappings use `<leader>s` as a prefix (s for "sword"). By default in Neovim, `<leader>` is the backslash `\` key, but most users remap it to space.
+Counts are honored in Normal mode: `3<leader>sw` advances three positions in the
+group, and `3<leader>sc` skips three case styles.
 
-Disable default mappings by setting `mappings = false` in setup, then define your own:
+> **Note:** The `.` mapping is gated behind a change-tick check. If no sword
+> operation has been performed since the last normal edit, `.` falls back to
+> Neovim's built-in dot-repeat.
+
+Disable default mappings with `mappings = false`, or turn off the `.` override
+with `dot_repeat = false`:
 
 ```lua
-require('sword').setup({ mappings = false })
+require("sword").setup { mappings = false }
 
--- Custom mappings example
-vim.keymap.set('n', 'cr', '<cmd>SwapNext<CR>')
-vim.keymap.set('n', 'cR', '<cmd>SwapPrev<CR>')
-vim.keymap.set('n', 'crc', '<cmd>SwapCNext<CR>')
+vim.keymap.set("n", "<leader>cw", "<cmd>SwapNext<CR>", { desc = "Sword: next" })
+vim.keymap.set("n", "<leader>cW", "<cmd>SwapPrev<CR>", { desc = "Sword: prev" })
+vim.keymap.set("n", "<leader>cc", "<cmd>SwapCNext<CR>", { desc = "Sword: case" })
+vim.keymap.set("n", "<leader>cs", "<cmd>SwapSign<CR>", { desc = "Sword: sign" })
 ```
 
 ## 🎯 Usage Examples
 
-### Word Swapping
+### Word swapping
 
-Place cursor on a word and press `<leader>sw`:
+Place the cursor on a word and press `<leader>sw`:
 
-```
+```text
 true    →  false   →  true
 on      →  off     →  on
 yes     →  no      →  maybe  →  yes
@@ -97,126 +111,225 @@ monday  →  tuesday →  wednesday  →  ...
 -42     →  42      →  -42
 ```
 
-### Case Cycling
+### Case cycling
 
-Place cursor on a word and press `<leader>sc`:
-
-```
+```text
 myVariable   →  MyVariable   →  my_variable  →  MY_VARIABLE  →  ...
 HTTPRequest  →  httpRequest  →  HttpRequest  →  http_request  →  ...
 user_id      →  userId       →  UserId       →  USER_ID      →  ...
 ```
 
-### Visual Mode
+### Visual mode
 
-Select text and press `<leader>sc` to cycle case:
+Select text and press `<leader>sc`:
 
-```
-visual selection: "some_variable_name"
-press <leader>sc  →  "someVariableName"
-press <leader>sc  →  "SomeVariableName"
+```text
+"some_variable_name"  →  "someVariableName"  →  "SomeVariableName"
 ```
 
-### Repeat with Dot
+Multi-line selections are handled row-by-row, and the selection is restored
+after cycling so you can cycle again with another press.
 
+### Sign toggling
+
+```text
+-42     →  42      →  -42
+0xFF    →  -0xFF   →  0xFF
+0XFF    →  -0XFF   →  0XFF
+0b1010  →  -0b1010 →  0b1010
+0o77    →  -0o77   →  0o77
+i++     →  i--     →  i++
 ```
-1. Cursor on "true", press <leader>sw  →  "false"
-2. Move cursor to another "true"
-3. Press .  →  "false" (repeats last operation)
-```
+
+Sign toggling rules:
+
+- Floats are kept intact; the cursor can be anywhere inside the literal
+  (`-3.14` with cursor on `.`, `1`, or `4` all toggle the whole number).
+- `0` stays `0`, and `-0` normalizes to `0` (zero is never signed).
+- Suffixed literals keep their suffix on the numeric part (`42L ↔ -42L`,
+  `3.14f ↔ -3.14f`).
+- `++`/`--` toggle targets the occurrence under the cursor — in `i++ j++`
+  with cursor on the second `++`, only the second becomes `--`.
+- Numbers embedded in identifiers (`foo2bar`) are not toggled.
+
+### Repeat
+
+1. Cursor on `"true"`, press `<leader>sw` → `"false"`
+2. Move to another `"true"`
+3. Press `.` → `"false"`
+
+Because the `.` mapping checks the buffer's change tick, a normal edit like `x`
+or `dd` in between will cause `.` to repeat _that_ edit instead — standard
+dot-repeat is preserved.
 
 ## 🎮 Commands
 
-| Command                       | Description                            |
-| ----------------------------- | -------------------------------------- |
-| `:SwapNext`                   | Cycle word forward through swap group  |
-| `:SwapPrev`                   | Cycle word backward through swap group |
-| `:SwapCNext`                  | Cycle case style forward               |
-| `:SwapCPrev`                  | Cycle case style backward              |
-| `:SwapTest`                   | Run all tests                          |
-| `:SwapTestCase`               | Run case cycling tests                 |
-| `:SwapTestSwap`               | Run swap/replacement tests             |
-| `:SwapBenchmark [iterations]` | Run performance benchmark              |
+| Command                       | Description                             |
+| ----------------------------- | --------------------------------------- |
+| `:SwapNext [count]`           | Cycle word forward through swap group   |
+| `:SwapPrev [count]`           | Cycle word backward through swap group  |
+| `:SwapSign`                   | Toggle sign / `++` / `--`               |
+| `:SwapCNext`                  | Cycle case style forward (range-aware)  |
+| `:SwapCPrev`                  | Cycle case style backward (range-aware) |
+| `:SwapPick`                   | Pick a replacement from all groups      |
+| `:SwapSaveGroups`             | Save current groups to disk             |
+| `:SwapLoadGroups`             | Load groups from disk                   |
+| `:SwapLog`                    | Show recent operations                  |
+| `:SwapTest`                   | Run all tests                           |
+| `:SwapTestCase`               | Run case cycling tests                  |
+| `:SwapTestSwap`               | Run swap/replacement tests              |
+| `:SwapBenchmark [iterations]` | Run performance benchmark               |
 
-## 📝 Configuration
+## ⚙️ Configuration
 
-### Full Configuration Example
+### Full example
 
 ```lua
-require('sword').setup({
-  -- Popup display duration in milliseconds
+require("sword").setup {
+  -- Popup display duration (ms). Applies to all sword popups.
   popup_timeout = 1000,
 
-  -- Enable/disable default keymappings
+  -- Enable/disable default keymappings.
   mappings = true,
 
-  -- Use default swap groups (true) or start fresh (false)
+  -- Gate the `.` override behind a change-tick check so native dot-repeat
+  -- still works when no sword op was just performed.
+  dot_repeat = true,
+
+  -- Seed swap groups with the built-in defaults.
+  -- Set to false to start with an empty list (custom_groups only).
   default_groups = true,
 
-  -- Add custom swap groups
+  -- Add custom swap groups. Groups are appended to the built-in list
+  -- (or used alone when default_groups = false).
+  -- Each entry may be a plain array or { label = ..., items = { ... } }.
   custom_groups = {
     { "foo", "bar", "baz" },
+    { label = "Boolean", items = { "true", "false" } },
     { "public", "private", "protected" },
     { "get", "post", "put", "delete", "patch" },
     { "development", "staging", "production" },
   },
 
-  -- Language-specific case style preferences (optional)
+  -- Preferred case order per filetype. Falls back to the built-in list
+  -- for that filetype, or to the generic order.
   lang_preferences = {
-    lua = { "snake_case", "camelCase", "PascalCase" },
-    python = { "snake_case", "SCREAM_CASE" },
+    lua        = { "snake_case", "camelCase", "PascalCase" },
+    python     = { "snake_case", "SCREAM_CASE" },
     javascript = { "camelCase", "PascalCase" },
   },
-})
+
+  -- Buffer-local mappings registered on FileType.
+  filetype_mappings = {
+    lua        = { next = "<leader>sw", case = "<leader>sc", sign = "<leader>ss" },
+    javascript = { next = "<leader>sw", case = "<leader>sc" },
+  },
+
+  -- Load stdpath("data")/sword/groups.json on setup() if present.
+  auto_load_groups = false,
+}
 ```
 
-### Default Swap Groups
+### Configuration reference
 
-The plugin comes with these default swap groups:
+| Option              | Type      | Default | Description                                                      |
+| ------------------- | --------- | ------- | ---------------------------------------------------------------- |
+| `popup_timeout`     | `number`  | `1000`  | Popup duration in ms. Falls back to `vim.notify` if popup fails. |
+| `mappings`          | `boolean` | `true`  | Register default keymappings.                                    |
+| `dot_repeat`        | `boolean` | `true`  | Gate the `.` override behind a change-tick check.                |
+| `default_groups`    | `boolean` | `true`  | Seed built-in swap groups. Set `false` to start empty.           |
+| `custom_groups`     | `table[]` | `{}`    | Extra groups (arrays or `{ label, items }`).                     |
+| `lang_preferences`  | `table`   | `{}`    | Per-filetype case cycle order.                                   |
+| `filetype_mappings` | `table`   | `nil`   | Buffer-local mappings per filetype.                              |
+| `auto_load_groups`  | `boolean` | `false` | Load saved groups from disk on `setup()`.                        |
+
+### Built-in swap groups
 
 ```lua
-{ "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" }
 { "true", "false" }
-{ "undefined", "null" }
+{ "yes", "no" }
 { "on", "off" }
-{ "always", "never" }
 { "enable", "disable" }
-{ "yes", "no", "maybe" }
 { "up", "down" }
 { "left", "right" }
 { "begin", "end" }
 { "first", "last" }
-{ "north", "east", "south", "west" }
+{ "min", "max" }
+{ "width", "height" }
+{ "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday" }
+{ "public", "private", "protected" }
 { "==", "!=", "~=" }
+{ "===", "!==" }
+{ "<=", ">=" }
 { "<", ">" }
 { "<-", "->" }
-{ "<=", ">=" }
 { "&&", "||" }
 { "+=", "-=" }
-{ "[]", "[X]" }
+{ "*=", "/=" }
+{ "[]", "[ ]", "[x]", "[X]" }
+{ "- [ ]", "- [x]" }
 ```
 
-### Managing Swap Groups
+### Group metadata
 
-All swap groups are managed through your configuration file:
+Groups may be plain arrays or carry a label used in popups:
 
 ```lua
-require('sword').setup({
-  -- Use default groups (true) or only your custom groups (false)
-  default_groups = true,
-
-  -- Add your custom swap groups
-  custom_groups = {
-    { "foo", "bar", "baz" },
-    { "api", "service", "controller" },
-    { "development", "staging", "production" },
-  },
-})
+custom_groups = {
+  { "yes", "no" },                                    -- "Swap → no"
+  { label = "Boolean", items = { "true", "false" } }, -- "Boolean → false"
+}
 ```
 
-This approach keeps all your swap groups in version control and makes them easy to maintain.
+The popup reads `Boolean → false` when a label exists, otherwise
+`Swap → false`.
 
-## 🎨 Supported Case Styles
+### Group management API
+
+```lua
+local groups = require("sword.groups")
+
+groups.set(list)          -- replace all groups
+groups.add(group)         -- append one group
+groups.remove(idx_or_name) -- remove by index or label; returns boolean
+groups.list()             -- deep copy of the current list
+groups.get()              -- live internal list (use with care)
+groups.find(token)        -- -> group, item_index, group_index (or nil)
+groups.defaults()         -- deep copy of the built-in defaults
+```
+
+`setup()` always calls `groups.set()` with a freshly built list, so repeated
+`setup()` calls (lazy reload, `:PackerCompile`, `:source $MYVIMRC`) never
+duplicate groups.
+
+### Persistent groups
+
+Save and restore the full group list as JSON:
+
+```vim
+:SwapSaveGroups     " writes stdpath("data")/sword/groups.json
+:SwapLoadGroups     " reads it back and replaces the current list
+```
+
+Set `auto_load_groups = true` to load the saved file automatically during
+`setup()`. The file format is a JSON array whose entries are either
+`{ "a", "b", ... }` or `{ "label": "...", "items": { ... } }`.
+
+### `:SwapPick`
+
+Open a `vim.ui.select` picker over every `(label, token)` pair from every
+group. Selecting a token replaces the word under the cursor (through
+`casing.match_case`) and records the operation so `.` can repeat it. Works with
+any `vim.ui.select` provider (`telescope-ui-select`, `fzf-lua`, `snacks`,
+the built-in fallback, …).
+
+### `:SwapLog`
+
+Keeps a ring buffer of the last 20 operations
+(`{ row, col, before, after, op }`). `:SwapLog` opens a `vim.ui.select` over
+them; selecting an entry jumps to its row/column.
+
+## 🎨 Supported case styles
 
 | Style       | Example       |
 | ----------- | ------------- |
@@ -228,128 +341,108 @@ This approach keeps all your swap groups in version control and makes them easy 
 | kebab-case  | `my-variable` |
 | COBOL-CASE  | `MY-VARIABLE` |
 
-The plugin intelligently handles:
+The plugin handles acronyms (`HTTPRequest` → `["http","request"]`), mixed case
+(`XMLParser` → `["xml","parser"]`), and numbers (`file_v2` → `["file","v2"]`,
+`ABC123def` → `["abc","123","def"]`). `detect_style` is digit-aware:
+`my2Var` → `camelCase`, `MY2_VAR` → `SCREAM_CASE`, `HTTP` → `SCREAM_CASE`.
 
-- **Acronyms**: `HTTPRequest` → `["http", "request"]`
-- **Mixed case**: `XMLParser` → `["xml", "parser"]`
-- **Numbers**: `file_v2` → `["file", "v2"]`
+When the cursor is on a kebab identifier (`my-variable`) and you press
+`<leader>sc`, the whole identifier cycles as a unit — not just the fragment
+under the cursor.
 
-## 🧪 Running Tests
-
-Test the plugin functionality:
+## 🧪 Running tests
 
 ```vim
-" Run all tests
 :SwapTest
-
-" Run specific test suites
 :SwapTestCase
 :SwapTestSwap
-
-" Run performance benchmark
-:SwapBenchmark
+:SwapBenchmark        " default 10k iterations
 :SwapBenchmark 50000
-
-" Or from command line
-:lua require('sword.test').all()
-:lua require('sword.test').benchmark(10000)
 ```
 
-Or test interactively:
-
-1. Open a buffer and type: `myVariable true snake_case -42`
-2. Place cursor on each word
-3. Press `<leader>sw`, `<leader>sc`, or other mappings to see them cycle
-
-## 🚀 Advanced Usage
-
-### Case-Preserving Replacements
-
-The plugin preserves the original case when swapping:
-
-```
-TRUE  →  FALSE
-True  →  False
-true  →  false
-```
-
-### Language-Aware Case Cycling
-
-Different languages prefer different case styles:
+Or from Lua:
 
 ```lua
--- Python: prefers snake_case
-user_name  →  USER_NAME  →  userName  →  ...
-
--- JavaScript: prefers camelCase
-userName  →  UserName  →  user_name  →  ...
+require("sword.test").all()
+require("sword.test").assertions()  -- unit + integration assertions
+require("sword.test").benchmark(10000)
 ```
 
-### Repeat Operations
+Headless smoke test:
 
-After any sword operation, press `.` to repeat it on the next word:
+```sh
+nvim --headless -u NONE -c "set rtp+=." \
+  -c "lua require('sword.test').assertions()" -c "qa!"
+```
 
-```
-Line: "true foo true bar true"
-      ^
-1. Press <leader>sw → "false foo true bar true"
-2. Move to next "true": "false foo true bar true"
-                                 ^
-3. Press . → "false foo false bar true"
-4. Move and repeat...
-```
+`assertions()` covers `case.detect_style`, `case.split_words`,
+`signs.toggle_sign`, `core.change_sign` (float and `++`/`--` integration), and
+multi-line visual `core.case_cycle`.
 
 ## 🐛 Troubleshooting
 
 ### Mappings not working
 
-Check if mappings are enabled:
-
 ```lua
-require('sword').setup({ mappings = true })
+require("sword").setup { mappings = true }
 ```
 
-### Swap groups not working
+### Dot-repeat doesn't repeat the last edit
 
-Make sure you've added your custom groups to the config:
+If you enabled `dot_repeat = true` (the default), `.` only repeats a sword
+operation while the buffer hasn't changed since that operation. Any normal edit
+(`x`, `dd`, insert typing, …) restores native dot-repeat behaviour. If you want
+Neovim's `.` completely untouched, set `dot_repeat = false`.
+
+### Swap groups not being used
+
+Verify you passed them to `setup()` — groups are not read lazily from disk
+unless `auto_load_groups = true`:
 
 ```lua
-require('sword').setup({
-  default_groups = true,  -- Include built-in groups
-  custom_groups = {
-    { "your", "custom", "groups" },
-  },
-})
+require("sword").setup {
+  default_groups = true,
+  custom_groups = { { "your", "custom", "groups" } },
+}
 ```
 
-### Case cycling not working as expected
+If you previously saved groups with `:SwapSaveGroups`, `auto_load_groups = true`
+will load _that file_ instead of the `custom_groups` table in your config.
 
-The plugin detects case style automatically. If detection fails, it falls back to `flatcase`. You can manually add language preferences:
+### Case cycling stuck on `flatcase`
+
+Detection falls back to `flatcase` when it can't recognise a style. Override per
+filetype:
 
 ```lua
-require('sword').setup({
+require("sword").setup {
   lang_preferences = {
-    myfiletype = { "preferred_case", "second_choice", "third_choice" },
+    myft = { "snake_case", "camelCase", "PascalCase" },
   },
-})
+}
+```
+
+### Popups not appearing
+
+Popups are suppressed if `nvim_open_win` fails (headless, tiny windows, cmdline
+races) and fall back to `vim.notify`. To test headless:
+
+```sh
+nvim --headless -u NONE -c "set rtp+=." \
+  -c "lua require('sword').setup{}" -c "qa!"
 ```
 
 ## 🤝 Contributing
 
-Contributions are welcome! Feel free to:
-
-- Report bugs
-- Suggest new features
-- Submit pull requests
-- Add more default swap groups
+Bug reports, feature requests, PRs, and additional swap groups are welcome.
 
 ## 📄 License
 
-MIT License - see LICENSE file for details
+MIT — see `LICENSE`.
 
 ## 🙏 Credits
 
-Created by [@indyleo](https://github.com/indyleo)
+Created by [@indyleo](https://github.com/indyleo).
 
 ---
 
